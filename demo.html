@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyCrew — Homework Duty Crew</title>
+<style>
+  :root { --ink:#111; --paper:#fff; --grey:#666; --line:#ddd; --soft:#f5f5f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink);
+         font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:32px 20px 64px; }
+  header { border-bottom:3px solid var(--ink); padding-bottom:16px; margin-bottom:8px; }
+  h1 { font-size:34px; margin:0; letter-spacing:-.5px; }
+  h1 .thin { font-weight:300; }
+  .sub { color:var(--grey); margin:6px 0 0; }
+  .agents { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+            gap:12px; margin:20px 0; }
+  .agent { border:1px solid var(--ink); padding:12px 14px; }
+  .agent b { display:block; font-size:13px; letter-spacing:2px; text-transform:uppercase; }
+  .agent span { color:var(--grey); font-size:13px; }
+  section { margin-top:34px; }
+  h2 { font-size:15px; letter-spacing:2px; text-transform:uppercase;
+       border-bottom:1px solid var(--ink); padding-bottom:6px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--grey); font-weight:600; font-size:12px;
+       letter-spacing:1px; text-transform:uppercase; padding:8px 8px 6px 0;
+       border-bottom:1px solid var(--line); }
+  td { padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .overdue { font-weight:700; }
+  .days { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:12px; }
+  .day { border:1px solid var(--line); }
+  .day h3 { margin:0; padding:10px 12px; font-size:14px; background:var(--soft);
+            border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
+  .day ul { list-style:none; margin:0; padding:8px 12px; }
+  .day li { padding:5px 0; border-bottom:1px dotted var(--line); font-size:13px; }
+  .day li:last-child { border-bottom:0; }
+  .day label { cursor:pointer; display:flex; gap:8px; align-items:baseline; }
+  .day .mins { margin-left:auto; color:var(--grey); white-space:nowrap; }
+  .done-step { text-decoration:line-through; color:var(--grey); }
+  .bar { height:6px; background:var(--soft); border-top:1px solid var(--line); }
+  .bar i { display:block; height:100%; background:var(--ink); }
+  .warn { border:1px solid var(--ink); padding:12px 16px; }
+  .warn li { margin:4px 0; }
+  .ok { border:1px solid var(--line); padding:12px 16px; color:var(--grey); }
+  form.add { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+  input, select, button { font:inherit; font-size:14px; padding:8px 10px;
+    border:1px solid var(--ink); background:var(--paper); color:var(--ink); }
+  button { background:var(--ink); color:var(--paper); cursor:pointer; }
+  button.ghost { background:var(--paper); color:var(--ink); }
+  .controls { display:flex; flex-wrap:wrap; gap:18px; align-items:center; margin:14px 0; }
+  input[type=range] { border:0; padding:0; accent-color:var(--ink); }
+  pre { background:var(--ink); color:#f2f2f2; padding:18px; overflow:auto;
+        font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  footer { margin-top:48px; color:var(--grey); font-size:13px;
+           border-top:1px solid var(--line); padding-top:14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>StudyCrew <span class="thin">— homework duty crew</span></h1>
+    <p class="sub">Five assignments land at once; nobody says what to do first.
+    Four agents run the night shift: what first, how to split it, whether it fits.</p>
+  </header>
+
+  <div class="agents">
+    <div class="agent"><b>1 · Triage</b><span>Scores deadline pressure, size, difficulty. Overdue work jumps the queue.</span></div>
+    <div class="agent"><b>2 · Planner</b><span>Splits big work into ≤45-min steps, earliest-deadline-first, inside your daily budget.</span></div>
+    <div class="agent"><b>3 · Auditor</b><span>Flags overload and deadline risk before you start, not after you fail.</span></div>
+    <div class="agent"><b>4 · Captain</b><span>Owns the queue and the morning report. Finished steps are never replanned.</span></div>
+  </div>
+
+  <div class="controls">
+    <label>Daily budget <b id="budgetLabel">150</b> min
+      <input id="budget" type="range" min="60" max="300" step="15" value="150"></label>
+    <button class="ghost" id="reset" type="button">Reset sample week</button>
+    <span class="sub" id="summary"></span>
+  </div>
+
+  <form class="add" id="addForm">
+    <input id="fTitle" required placeholder="Assignment title" size="26">
+    <input id="fSubject" placeholder="Subject" size="12">
+    <input id="fDue" type="date" required>
+    <input id="fMinutes" type="number" min="5" step="5" value="60" required title="Estimated minutes">
+    <select id="fDifficulty" title="Difficulty">
+      <option value="1">Difficulty 1</option><option value="2">2</option>
+      <option value="3" selected>3</option><option value="4">4</option>
+      <option value="5">5</option>
+    </select>
+    <button type="submit">Add assignment</button>
+  </form>
+
+  <section><h2>Priority queue — Triage</h2><div id="queue"></div></section>
+  <section><h2>Schedule — Planner</h2><p class="sub">Tick a step when finished; the crew replans around it.</p><div class="days" id="days"></div></section>
+  <section><h2>Audit — Auditor</h2><div id="audit"></div></section>
+  <section><h2>Morning report — Captain</h2>
+    <pre id="report"></pre>
+    <button class="ghost" id="copy" type="button">Copy report</button>
+  </section>
+
+  <footer>StudyCrew · Cosmo Hacks 2026, Middle &amp; High School division ·
+  Tech for Student &amp; Community Life. Single file, works offline, no account,
+  no network — homework data never leaves this page. The same engine ships as a
+  zero-dependency Python CLI (<code>studycrew.py</code>) with an atomic checkpoint.</footer>
+</main>
+
+<script>
+"use strict";
+/* Engine mirrors studycrew.py exactly: same scoring, same step splitting,
+   same earliest-deadline-first scheduling, same audit rules. */
+const MAX_BLOCK = 45;
+const PHASES = ["Understand & outline", "Work through it", "Check & polish"];
+const DAY = 86400000;
+const today = new Date(); today.setHours(0,0,0,0);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const parse = s => { const d = new Date(s + "T00:00:00"); return d; };
+const offset = n => iso(new Date(today.getTime() + n * DAY));
+
+let nextId = 1, items = [], budget = 150;
+
+function seed() {
+  nextId = 1;
+  const week = [
+    ["Chinese recitation check","Chinese",-1,30,2],
+    ["Math problem set ch.7","Math",0,90,4],
+    ["English vocabulary unit 6","English",0,25,1],
+    ["Physics worksheet: forces","Physics",1,60,3],
+    ["Chinese essay draft","Chinese",2,120,4],
+    ["English reading comprehension","English",2,40,2],
+    ["Math weekly quiz review","Math",3,75,4],
+    ["Biology diagram labeling","Biology",3,35,2],
+    ["History timeline notes","History",4,50,2],
+    ["English essay: my hometown","English",5,150,5],
+    ["Physics lab report","Physics",5,80,3],
+    ["Geography map exercise","Geography",6,45,2],
+    ["Math chapter test review","Math",6,80,5],
+    ["Art sketch homework","Art",6,30,1]
+  ];
+  items = week.map(([title,subject,dueOff,mins,diff]) => ({
+    id: nextId++, title, subject, due: offset(dueOff),
+    est: mins, difficulty: diff, priority: 0, steps: null }));
+}
+
+function score(a) {
+  const daysLeft = Math.max(0, Math.round((parse(a.due) - today) / DAY));
+  const urgency = 40 / (daysLeft + 1);
+  const effort = Math.min(a.est, 240) / 240 * 20;
+  const hard = a.difficulty * 6;
+  const overdue = parse(a.due) < today ? 50 : 0;
+  return Math.round((urgency + effort + hard + overdue) * 100) / 100;
+}
+function split(a) {
+  if (a.est <= MAX_BLOCK) return [{title:a.title, minutes:a.est, done:false}];
+  const n = Math.ceil(a.est / MAX_BLOCK);
+  const base = Math.floor(a.est / n), rem = a.est % n, steps = [];
+  for (let i = 0; i < n; i++) {
+    const phase = PHASES[Math.min(Math.floor(i * PHASES.length / n), PHASES.length - 1)];
+    steps.push({ title: `${a.title} — ${phase} (${i+1}/${n})`,
+                 minutes: base + (i < rem ? 1 : 0), done:false });
+  }
+  return steps;
+}
+function crew() {
+  items.forEach(a => { a.priority = score(a); if (!a.steps) a.steps = split(a); });
+  const ranked = [...items].sort((x,y) =>
+    y.priority - x.priority || x.due.localeCompare(y.due) || x.id - y.id);
+  const plan = []; let day = new Date(today), left = budget;
+  const edf = [...items].sort((x,y) =>
+    x.due.localeCompare(y.due) || y.priority - x.priority || x.id - y.id);
+  for (const a of edf) for (let i = 0; i < a.steps.length; i++) {
+    const s = a.steps[i]; if (s.done) continue;
+    if (s.minutes > left && left < budget) { day = new Date(day.getTime() + DAY); left = budget; }
+    plan.push({ date: iso(day), assignment: a, stepIndex: i, step: s });
+    left -= s.minutes;
+  }
+  const warnings = [], byDay = {}, lastDay = {};
+  plan.forEach(b => { byDay[b.date] = (byDay[b.date]||0) + b.step.minutes;
+                      lastDay[b.assignment.id] = b.date; });
+  Object.keys(byDay).sort().forEach(d => {
+    if (byDay[d] > budget) warnings.push(`OVERLOAD ${d}: ${byDay[d]} min planned, budget ${budget} min`);
+  });
+  items.forEach(a => {
+    const finish = lastDay[a.id];
+    if (finish && finish > a.due)
+      warnings.push(`DEADLINE RISK '${a.title}': plan finishes ${finish}, due ${a.due}`);
+    if (parse(a.due) < today && a.steps.some(s => !s.done))
+      warnings.push(`OVERDUE '${a.title}': due ${a.due}`);
+  });
+  return { ranked, plan, warnings, byDay };
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function render() {
+  const { ranked, plan, warnings, byDay } = crew();
+  const totalLeft = plan.reduce((t,b) => t + b.step.minutes, 0);
+  document.getElementById("summary").textContent =
+    `${items.length} assignments · ${totalLeft} min left · plan spans ${Object.keys(byDay).length} day(s)`;
+
+  document.getElementById("queue").innerHTML =
+    "<table><tr><th>Score</th><th>Assignment</th><th>Subject</th><th>Due</th><th>Est.</th><th>Diff.</th></tr>" +
+    ranked.map(a => {
+      const left = a.steps.filter(s => !s.done).reduce((t,s) => t + s.minutes, 0);
+      const od = parse(a.due) < today && left > 0;
+      return `<tr><td class="num">${a.priority.toFixed(2)}</td>
+        <td class="${od ? "overdue" : ""}">${esc(a.title)}${od ? " — overdue" : ""}${left === 0 ? " ✓ done" : ""}</td>
+        <td>${esc(a.subject)}</td><td class="num">${a.due}</td>
+        <td class="num">${left}/${a.est} min</td><td class="num">${a.difficulty}/5</td></tr>`;
+    }).join("") + "</table>";
+
+  const days = {};
+  plan.forEach(b => (days[b.date] = days[b.date] || []).push(b));
+  document.getElementById("days").innerHTML = Object.keys(days).sort().map(d => {
+    const total = byDay[d];
+    const rows = days[d].map(b =>
+      `<li><label><input type="checkbox" data-id="${b.assignment.id}" data-step="${b.stepIndex}">
+       <span>${esc(b.step.title)}</span><span class="mins">${b.step.minutes} min</span></label></li>`).join("");
+    return `<div class="day"><h3><span>${d}</span><span>${total}/${budget} min</span></h3>
+      <ul>${rows}</ul><div class="bar"><i style="width:${Math.min(100, total/budget*100)}%"></i></div></div>`;
+  }).join("") || '<p class="sub">Nothing left. The crew stands down.</p>';
+
+  document.querySelectorAll("#days input[type=checkbox]").forEach(cb =>
+    cb.addEventListener("change", () => {
+      const a = items.find(x => x.id === Number(cb.dataset.id));
+      a.steps[Number(cb.dataset.step)].done = cb.checked; render();
+    }));
+
+  document.getElementById("audit").innerHTML = warnings.length
+    ? `<ul class="warn">${warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join("")}</ul>`
+    : '<div class="ok">✓ Plan fits the budget, no deadline risk.</div>';
+
+  const lines = [`# StudyCrew report — ${iso(today)}`, `Daily budget: ${budget} min`, "",
+    "## Priority queue (Triage)",
+    ...ranked.map(a => `- [${a.priority.toFixed(2).padStart(6)}] #${a.id} ${a.title} (${a.subject}, ~${a.est} min, due ${a.due})`),
+    "", "## Plan (Planner)"];
+  let cur = null;
+  plan.forEach(b => { if (b.date !== cur) { cur = b.date; lines.push(`### ${cur}`); }
+                      lines.push(`- ${b.step.title} · ${b.step.minutes} min`); });
+  lines.push("", "## Audit (Auditor)",
+    ...(warnings.length ? warnings.map(w => `- ⚠ ${w}`) : ["- ✓ plan fits, no deadline risk"]));
+  const doneCount = items.filter(a => a.steps.every(s => s.done)).length;
+  lines.push("", `## Captain: ${doneCount}/${items.length} assignments done`);
+  document.getElementById("report").textContent = lines.join("\n");
+}
+
+document.getElementById("budget").addEventListener("input", e => {
+  budget = Number(e.target.value);
+  document.getElementById("budgetLabel").textContent = budget; render();
+});
+document.getElementById("reset").addEventListener("click", () => { seed(); render(); });
+document.getElementById("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  items.push({ id: nextId++,
+    title: document.getElementById("fTitle").value.trim(),
+    subject: document.getElementById("fSubject").value.trim() || "General",
+    due: document.getElementById("fDue").value,
+    est: Number(document.getElementById("fMinutes").value),
+    difficulty: Number(document.getElementById("fDifficulty").value),
+    priority: 0, steps: null });
+  e.target.reset(); document.getElementById("fMinutes").value = 60; render();
+});
+document.getElementById("copy").addEventListener("click", () =>
+  navigator.clipboard && navigator.clipboard.writeText(
+    document.getElementById("report").textContent));
+document.getElementById("fDue").value = offset(1);
+seed(); render();
+</script>
+</body>
+</html>
