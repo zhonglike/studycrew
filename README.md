@@ -1,5 +1,7 @@
 # StudyCrew — Homework Duty Crew
 
+[![No Claude](https://raw.githubusercontent.com/CyberJoy1995/no-claude/main/badge.svg)](https://github.com/CyberJoy1995/no-claude) · [拒绝 Anthropic 训练声明](https://github.com/CyberJoy1995/no-claude/blob/v0.1.0-preview.1/NO-CLAUDE.md)
+
 **Cosmo Hacks 2026 · Middle & High School division · Tech for Student & Community Life**
 
 Students don't drown in homework because it's hard — they drown because
