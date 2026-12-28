@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StudyCrew — Homework Duty Crew</title>
+<title>StudyCrew — Homework + Education Budget Duty Crew</title>
 <style>
   :root { --ink:#111; --paper:#fff; --grey:#666; --line:#ddd; --soft:#f5f5f5; }
   * { box-sizing:border-box; }
@@ -62,13 +62,15 @@
   <header>
     <h1>StudyCrew <span class="thin">— homework duty crew</span></h1>
     <p class="sub">Five assignments land at once; nobody says what to do first.
-    Four agents run the night shift: what first, how to split it, whether it fits.</p>
+    Four agents run the night shift: what first, how to split it, whether it fits —
+    and whether this month's education costs (tuition, books, transport, exam fees)
+    fit the budget before a registration deadline sneaks past.</p>
   </header>
 
   <div class="agents">
-    <div class="agent"><b>1 · Triage</b><span>Scores deadline pressure, size, difficulty. Overdue work jumps the queue.</span></div>
-    <div class="agent"><b>2 · Planner</b><span>Splits big work into ≤45-min steps, earliest-deadline-first, inside your daily budget.</span></div>
-    <div class="agent"><b>3 · Auditor</b><span>Flags overload and deadline risk before you start, not after you fail.</span></div>
+    <div class="agent"><b>1 · Triage</b><span>Scores deadline pressure, size, difficulty — for homework and unpaid bills alike. Overdue jumps the queue.</span></div>
+    <div class="agent"><b>2 · Planner</b><span>Splits big work into ≤45-min steps and turns upcoming education costs into a monthly plan with a set-aside-per-day pace.</span></div>
+    <div class="agent"><b>3 · Auditor</b><span>Flags overload, deadline risk, budget overspend, and exam fees linked to subjects on your study plan.</span></div>
     <div class="agent"><b>4 · Captain</b><span>Owns the queue and the morning report. Finished steps are never replanned.</span></div>
   </div>
 
@@ -95,6 +97,29 @@
   <section><h2>Priority queue — Triage</h2><div id="queue"></div></section>
   <section><h2>Schedule — Planner</h2><p class="sub">Tick a step when finished; the crew replans around it.</p><div class="days" id="days"></div></section>
   <section><h2>Audit — Auditor</h2><div id="audit"></div></section>
+  <section><h2>Education budget — Planner + Auditor</h2>
+    <p class="sub">Plan education spending by category against a monthly budget.
+    Tick a bill when paid; overspend and due-soon warnings update instantly.</p>
+    <div class="controls">
+      <label>Monthly budget $<b id="moneyLabel">300</b>
+        <input id="moneyBudget" type="range" min="50" max="1000" step="10" value="300"></label>
+      <span class="sub" id="moneySummary"></span>
+    </div>
+    <form class="add" id="expenseForm">
+      <input id="eTitle" required placeholder="Expense (e.g. Math olympiad registration)" size="30">
+      <select id="eCategory" title="Category">
+        <option value="tuition">tuition</option><option value="books">books</option>
+        <option value="transport">transport</option><option value="exam" selected>exam</option>
+        <option value="supplies">supplies</option><option value="other">other</option>
+      </select>
+      <input id="eAmount" type="number" min="1" step="1" value="45" required title="Amount">
+      <input id="eDue" type="date" required>
+      <input id="eSubject" placeholder="Linked subject (optional)" size="16">
+      <button type="submit">Add expense</button>
+    </form>
+    <div id="finance"></div>
+    <div id="moneyAudit" style="margin-top:12px"></div>
+  </section>
   <section><h2>Morning report — Captain</h2>
     <pre id="report"></pre>
     <button class="ghost" id="copy" type="button">Copy report</button>
@@ -119,6 +144,8 @@ const parse = s => { const d = new Date(s + "T00:00:00"); return d; };
 const offset = n => iso(new Date(today.getTime() + n * DAY));
 
 let nextId = 1, items = [], budget = 150;
+let nextExpenseId = 1, expenses = [], monthlyBudget = 300;
+const CATEGORY_BUDGETS = { exam: 60, transport: 50 };
 
 function seed() {
   nextId = 1;
@@ -141,6 +168,17 @@ function seed() {
   items = week.map(([title,subject,dueOff,mins,diff]) => ({
     id: nextId++, title, subject, due: offset(dueOff),
     est: mins, difficulty: diff, priority: 0, steps: null }));
+  nextExpenseId = 1;
+  const bills = [
+    ["Math olympiad registration","exam",45,5,"Math"],
+    ["Monthly bus pass","transport",38,3,""],
+    ["Physics workbook","books",24,9,"Physics"],
+    ["English exam fee","exam",30,20,"English"],
+    ["Notebook + stationery refill","supplies",12,2,""]
+  ];
+  expenses = bills.map(([title,category,amount,dueOff,subject]) => ({
+    id: nextExpenseId++, title, category, amount, due: offset(dueOff),
+    subject, paid: false, priority: 0 }));
 }
 
 function score(a) {
@@ -190,6 +228,43 @@ function crew() {
   });
   return { ranked, plan, warnings, byDay };
 }
+const moneyFmt = n => "$" + n.toFixed(2);
+function finance() {
+  const month = iso(today).slice(0, 7), byCategory = {};
+  expenses.forEach(e => {
+    e.priority = e.paid ? 0 : Math.round((40 / (Math.max(0, Math.round((parse(e.due) - today) / DAY)) + 1)
+      + Math.min(e.amount, 500) / 500 * 20 + (parse(e.due) < today ? 50 : 0)) * 100) / 100;
+    if (e.due.slice(0, 7) === month)
+      byCategory[e.category] = Math.round(((byCategory[e.category] || 0) + e.amount) * 100) / 100;
+  });
+  const total = Math.round(Object.values(byCategory).reduce((t, v) => t + v, 0) * 100) / 100;
+  const warnings = [];
+  Object.keys(byCategory).sort().forEach(cat => {
+    const cap = CATEGORY_BUDGETS[cat];
+    if (cap != null && byCategory[cat] > cap)
+      warnings.push(`OVERSPEND ${cat}: ${moneyFmt(byCategory[cat])} planned in ${month}, category budget ${moneyFmt(cap)}`);
+    else if (cap != null && cap > 0 && byCategory[cat] >= 0.9 * cap)
+      warnings.push(`NEAR LIMIT ${cat}: ${moneyFmt(byCategory[cat])} of ${moneyFmt(cap)} category budget used in ${month}`);
+  });
+  if (monthlyBudget > 0 && total > monthlyBudget)
+    warnings.push(`MONTHLY OVERSPEND ${month}: ${moneyFmt(total)} planned, monthly budget ${moneyFmt(monthlyBudget)} (over by ${moneyFmt(total - monthlyBudget)})`);
+  expenses.forEach(e => {
+    if (e.paid) return;
+    const daysLeft = Math.round((parse(e.due) - today) / DAY);
+    if (daysLeft < 0) warnings.push(`UNPAID OVERDUE '${e.title}' (${e.category}): ${moneyFmt(e.amount)} was due ${e.due}`);
+    else if (daysLeft <= 7) warnings.push(`PAY SOON '${e.title}' (${e.category}): ${moneyFmt(e.amount)} due ${e.due} (${daysLeft} day(s) left)`);
+    if (e.category === "exam" && e.subject && daysLeft >= 0) {
+      const linked = items.filter(a => a.subject.toLowerCase() === e.subject.toLowerCase()
+        && !(a.steps && a.steps.every(s => s.done)));
+      if (linked.length) warnings.push(`EXAM FEE LINK '${e.title}': ${moneyFmt(e.amount)} due ${e.due}; ${linked.length} ${e.subject} assignment(s) on the study plan — pay before the registration deadline`);
+    }
+  });
+  const savings = expenses.filter(e => !e.paid)
+    .sort((x, y) => x.due.localeCompare(y.due) || x.id - y.id)
+    .map(e => { const d = Math.round((parse(e.due) - today) / DAY);
+      return { e, daysLeft: d, perDay: d > 0 ? Math.round(e.amount / d * 100) / 100 : e.amount }; });
+  return { month, byCategory, total, remaining: Math.round((monthlyBudget - total) * 100) / 100, warnings, savings };
+}
 const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 function render() {
@@ -230,6 +305,36 @@ function render() {
     ? `<ul class="warn">${warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join("")}</ul>`
     : '<div class="ok">✓ Plan fits the budget, no deadline risk.</div>';
 
+  const fin = finance();
+  document.getElementById("moneySummary").textContent =
+    `${fin.month}: planned ${moneyFmt(fin.total)} of ${moneyFmt(monthlyBudget)} · remaining ${moneyFmt(fin.remaining)}`;
+  const catRows = Object.keys(fin.byCategory).sort().map(cat => {
+    const cap = CATEGORY_BUDGETS[cat];
+    return `<tr><td>${cat}</td><td class="num">${moneyFmt(fin.byCategory[cat])}</td>
+      <td class="num">${cap != null ? moneyFmt(cap) : "—"}</td>
+      <td><div class="bar"><i style="width:${cap ? Math.min(100, fin.byCategory[cat] / cap * 100) : 0}%"></i></div></td></tr>`;
+  }).join("");
+  const billRows = [...expenses].sort((x, y) => y.priority - x.priority || x.due.localeCompare(y.due) || x.id - y.id)
+    .map(e => `<tr><td class="num">${e.priority.toFixed(2)}</td>
+      <td><label><input type="checkbox" data-expense="${e.id}" ${e.paid ? "checked" : ""}>
+      <span class="${e.paid ? "done-step" : ""}">${esc(e.title)}</span></label></td>
+      <td>${e.category}</td><td class="num">${moneyFmt(e.amount)}</td>
+      <td class="num">${e.paid ? "paid" : "due " + e.due}</td>
+      <td>${e.subject ? esc(e.subject) : ""}</td></tr>`).join("");
+  const paceRows = fin.savings.map(s =>
+    `<li>${esc(s.e.title)}: save ${moneyFmt(s.perDay)}/day for ${s.daysLeft} day(s) to reach ${moneyFmt(s.e.amount)} by ${s.e.due}</li>`).join("");
+  document.getElementById("finance").innerHTML =
+    `<table><tr><th>Category</th><th>Planned ${fin.month}</th><th>Budget</th><th></th></tr>${catRows}</table>
+     <table style="margin-top:14px"><tr><th>Score</th><th>Bill (Triage)</th><th>Category</th><th>Amount</th><th>Due</th><th>Linked subject</th></tr>${billRows}</table>
+     <p class="sub" style="margin:12px 0 4px">Set-aside pace (Planner)</p><ul style="margin:0">${paceRows || "<li>nothing unpaid</li>"}</ul>`;
+  document.querySelectorAll("#finance input[data-expense]").forEach(cb =>
+    cb.addEventListener("change", () => {
+      expenses.find(x => x.id === Number(cb.dataset.expense)).paid = cb.checked; render();
+    }));
+  document.getElementById("moneyAudit").innerHTML = fin.warnings.length
+    ? `<ul class="warn">${fin.warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join("")}</ul>`
+    : '<div class="ok">✓ Spending fits the budget, no fee due soon.</div>';
+
   const lines = [`# StudyCrew report — ${iso(today)}`, `Daily budget: ${budget} min`, "",
     "## Priority queue (Triage)",
     ...ranked.map(a => `- [${a.priority.toFixed(2).padStart(6)}] #${a.id} ${a.title} (${a.subject}, ~${a.est} min, due ${a.due})`),
@@ -239,6 +344,12 @@ function render() {
                       lines.push(`- ${b.step.title} · ${b.step.minutes} min`); });
   lines.push("", "## Audit (Auditor)",
     ...(warnings.length ? warnings.map(w => `- ⚠ ${w}`) : ["- ✓ plan fits, no deadline risk"]));
+  lines.push("", `## Education budget (Planner) — ${fin.month}`,
+    `Monthly budget: ${moneyFmt(monthlyBudget)} · planned ${moneyFmt(fin.total)} · remaining ${moneyFmt(fin.remaining)}`,
+    ...Object.keys(fin.byCategory).sort().map(cat =>
+      `- ${cat}: ${moneyFmt(fin.byCategory[cat])}${CATEGORY_BUDGETS[cat] != null ? " / budget " + moneyFmt(CATEGORY_BUDGETS[cat]) : ""}`),
+    "", "### Money audit (Auditor)",
+    ...(fin.warnings.length ? fin.warnings.map(w => `- ⚠ ${w}`) : ["- ✓ spending fits the budget, no fee due soon"]));
   const doneCount = items.filter(a => a.steps.every(s => s.done)).length;
   lines.push("", `## Captain: ${doneCount}/${items.length} assignments done`);
   document.getElementById("report").textContent = lines.join("\n");
@@ -263,6 +374,23 @@ document.getElementById("addForm").addEventListener("submit", e => {
 document.getElementById("copy").addEventListener("click", () =>
   navigator.clipboard && navigator.clipboard.writeText(
     document.getElementById("report").textContent));
+document.getElementById("moneyBudget").addEventListener("input", e => {
+  monthlyBudget = Number(e.target.value);
+  document.getElementById("moneyLabel").textContent = monthlyBudget; render();
+});
+document.getElementById("expenseForm").addEventListener("submit", e => {
+  e.preventDefault();
+  expenses.push({ id: nextExpenseId++,
+    title: document.getElementById("eTitle").value.trim(),
+    category: document.getElementById("eCategory").value,
+    amount: Number(document.getElementById("eAmount").value),
+    due: document.getElementById("eDue").value,
+    subject: document.getElementById("eSubject").value.trim(),
+    paid: false, priority: 0 });
+  e.target.reset(); document.getElementById("eAmount").value = 45;
+  document.getElementById("eDue").value = offset(7); render();
+});
+document.getElementById("eDue").value = offset(7);
 document.getElementById("fDue").value = offset(1);
 seed(); render();
 </script>
